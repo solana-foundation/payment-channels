@@ -5,7 +5,7 @@ inputs:
   solana-version:
     description: Anza CLI channel or version to install (e.g. "stable", "1.18.22").
     required: false
-    default: stable
+    default: "3.1.13"
   install-solana:
     description: Install the Solana/Anza CLI. Set to "false" for pure-lint jobs.
     required: false
