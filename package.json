@@ -20,5 +20,10 @@
     "@codama/visitors": "^1.5.1",
     "@types/node": "^25.0.10",
     "typescript": "latest"
+  },
+  "pnpm": {
+    "overrides": {
+      "esbuild@>=0.27.3 <0.28.1": "^0.28.1"
+    }
   }
 }
