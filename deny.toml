@@ -41,6 +41,16 @@ ignore = [
     # benchmark report tables) → tabled_derive; proc-macro only, not linked
     # into the on-chain program.
     "RUSTSEC-2026-0173",
+    # crypto-bigint 0.5.5 non-constant-time operations — dev-dep only
+    # (litesvm → agave-precompiles → k256 → elliptic-curve); the fix is
+    # 0.7.x, which k256 0.13 cannot use. Tests sign with throwaway keys.
+    "RUSTSEC-2026-0387",
+    # curve25519-dalek AVX-512 backend scalar-mult bug — that backend is
+    # only compiled on nightly (4.x) or with the nightly simd_backend
+    # feature (3.x). rust-toolchain.toml pins stable, and the on-chain
+    # program targets SBF, not x86_64. The fix is 5.1, which the Solana
+    # crates (solana-address, agave-precompiles) cannot use yet.
+    "RUSTSEC-2026-0620",
 ]
 
 [licenses]
