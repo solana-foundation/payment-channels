@@ -43,10 +43,10 @@ fn generate_idl() -> BuildResult<()> {
 
     let idl_dir = Path::new(&manifest_dir).join("idl");
     fs::create_dir_all(&idl_dir)?;
-    let idl_path = idl_dir.join(if channel == "canary" {
-        "payment_channels_canary.raw.json"
-    } else {
-        "payment_channels.raw.json"
+    let idl_path = idl_dir.join(match channel.as_str() {
+        "canary" => "payment_channels_canary.raw.json",
+        "pq" => "payment_channels_pq.raw.json",
+        _ => "payment_channels.raw.json",
     });
     fs::write(&idl_path, idl_json)?;
 

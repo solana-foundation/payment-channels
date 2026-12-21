@@ -94,6 +94,12 @@ generate-idl:
     pnpm exec codama run idl --idl {{raw_idl_file}}
     @echo "✓ IDL: {{idl_file}}"
 
+# IDL of the `pq` deployment (typed vouchers), into idl/payment_channels_pq.json.
+generate-idl-pq:
+    cd {{program_dir}} && SOLEX_CHANNEL=pq GENERATE_IDL="$RANDOM-$(date +%s)" cargo build --features idl
+    pnpm exec codama run idl --config codama.pq.js --idl {{program_dir}}/idl/payment_channels_pq.raw.json
+    @echo "✓ IDL: {{program_dir}}/idl/payment_channels_pq.json"
+
 generate-client: generate-idl
     pnpm run generate
     @echo "✓ clients generated"
@@ -268,6 +274,17 @@ deploy-idl-devnet: generate-idl
     : "${IDL_AUTHORITY_KEYPAIR:?set IDL_AUTHORITY_KEYPAIR=path/to/authority.json}"
     program-metadata write idl {{program_id}} {{idl_file}} \
         --keypair "$IDL_AUTHORITY_KEYPAIR" --rpc {{devnet_url}}
+
+# Upload the `pq` deployment's IDL (typed vouchers) on edgenet. Needs the
+# Program Metadata program (ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S) on
+# the cluster; the edgenet of 2026-12-17 has none.
+deploy-idl-pq: generate-idl-pq
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${IDL_AUTHORITY_KEYPAIR:?set IDL_AUTHORITY_KEYPAIR=path/to/authority.json}"
+    program-metadata write idl 7v9FqAs6c9qeobG8tPzUo8RnqbYHFmN1DoZ8TM8rZrhD \
+        {{program_dir}}/idl/payment_channels_pq.json \
+        --keypair "$IDL_AUTHORITY_KEYPAIR" --rpc "${RPC_URL:-https://edgenet.solana.com}"
 
 # Submit the deployed mainnet program for verified-build verification against
 # the public repo at the CURRENT commit. Run on a clean, pushed tree. The

@@ -707,6 +707,11 @@
               "discriminator": 2,
               "kind": "enumEmptyVariantTypeNode",
               "name": "closedChannel"
+            },
+            {
+              "discriminator": 3,
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "signerKey"
             }
           ]
         }
@@ -2000,6 +2005,36 @@
         "kind": "errorNode",
         "message": "Missing Ed25519 precompile ix at current-2",
         "name": "missingSecondEd25519Verification"
+      },
+      {
+        "code": 242,
+        "kind": "errorNode",
+        "message": "Typed voucher signature does not verify",
+        "name": "voucherSignatureInvalid"
+      },
+      {
+        "code": 243,
+        "kind": "errorNode",
+        "message": "Signer key account is not a registered key for this signer",
+        "name": "signerKeyInvalid"
+      },
+      {
+        "code": 244,
+        "kind": "errorNode",
+        "message": "Public key and bump do not derive the signer address",
+        "name": "signerAddressMismatch"
+      },
+      {
+        "code": 245,
+        "kind": "errorNode",
+        "message": "Typed voucher instruction data is malformed",
+        "name": "typedVoucherMalformed"
+      },
+      {
+        "code": 246,
+        "kind": "errorNode",
+        "message": "Signature scheme is not supported by this deployment",
+        "name": "unsupportedSignatureScheme"
       },
       {
         "code": 260,
