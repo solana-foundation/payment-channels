@@ -45,6 +45,14 @@ pub mod hooks;
 // Program id of the channel being built (Solex.toml, `SOLEX_CHANNEL`).
 solex::declare_id!();
 
+// The `pq` feature (the `pq` channel, edgenet only) is a deployment of its
+// own for SIMD-0759 typed signers: `settle` and `settleAndSeal` take a typed
+// voucher (scheme byte and signature in the instruction data) instead of an
+// Ed25519 precompile instruction, `allocateSignerKey` / `registerSigner`
+// store the signer's key, and `settleMetered` is not built. No Ed25519
+// voucher path remains, by design: it is a new address with no Ed25519
+// channels to stay compatible with.
+//
 // The V2 lifecycle-hook instructions are the `hooks` Cargo feature, enabled
 // on the `canary` channel by Solex.toml. A `stable` build has no dispatch
 // arm, variant or discriminator for them; `solex features` shows the whole
@@ -76,10 +84,20 @@ fn process_instruction(
         PaymentChannelsInstruction::WithdrawPayerWithHooks => {
             withdraw_payer::process_with_hooks(program_id, accounts)
         }
+        #[cfg(not(feature = "pq"))]
         PaymentChannelsInstruction::Settle => settle::process(program_id, accounts),
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::SettleTyped(typed) => {
+            settle::process_typed(program_id, accounts, &typed)
+        }
         PaymentChannelsInstruction::TopUp(args) => top_up::process(program_id, accounts, args),
+        #[cfg(not(feature = "pq"))]
         PaymentChannelsInstruction::SettleAndSeal(args) => {
             settle_and_seal::process(program_id, accounts, args)
+        }
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::SettleAndSealTyped(args) => {
+            settle_and_seal::process_typed(program_id, accounts, &args)
         }
         PaymentChannelsInstruction::RequestClose => request_close::process(program_id, accounts),
         PaymentChannelsInstruction::Seal => seal::process(program_id, accounts),
@@ -88,7 +106,16 @@ fn process_instruction(
         }
         PaymentChannelsInstruction::WithdrawPayer => withdraw_payer::process(program_id, accounts),
         PaymentChannelsInstruction::Reclaim => reclaim::process(program_id, accounts),
+        #[cfg(not(feature = "pq"))]
         PaymentChannelsInstruction::SettleMetered => settle_metered::process(program_id, accounts),
         PaymentChannelsInstruction::EmitEvent => emit_event::process(program_id, accounts),
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::AllocateSignerKey(args) => {
+            allocate_signer_key::process(program_id, accounts, args)
+        }
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::RegisterSigner(args) => {
+            register_signer::process(program_id, accounts, &args)
+        }
     }
 }

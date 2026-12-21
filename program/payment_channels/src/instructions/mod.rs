@@ -1,12 +1,17 @@
+#[cfg(feature = "pq")]
+pub mod allocate_signer_key;
 pub mod distribute;
 pub mod emit_event;
 pub mod helpers;
 pub mod open;
 pub mod reclaim;
+#[cfg(feature = "pq")]
+pub mod register_signer;
 pub mod request_close;
 pub mod seal;
 pub mod settle;
 pub mod settle_and_seal;
+#[cfg(not(feature = "pq"))]
 pub mod settle_metered;
 pub mod top_up;
 pub mod withdraw_payer;
@@ -269,7 +274,22 @@ pub enum PaymentChannelsInstruction<'a> {
         codama(account(name = "channel", writable)),
         codama(account(name = "instructions_sysvar"))
     )]
+    #[cfg(not(feature = "pq"))]
     Settle = 2,
+    /// `pq` build's `settle`: a typed voucher in the instruction data,
+    /// verified against the signer's registered key. Named `settle` in the
+    /// `pq` IDL (the Rust name only keeps Codama, which reads source rather
+    /// than cfg-expanded code, from merging it with the Ed25519 `settle`).
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "channel", writable)),
+        codama(account(name = "signer_key"))
+    )]
+    SettleTyped(
+        #[cfg_attr(feature = "idl", codama(name = "typed_voucher_args"))]
+        crate::instructions::helpers::typed_voucher::TypedVoucherArgs<'a>,
+    ) = 2,
 
     /// Extends [`deposit`](crate::Channel::deposit) while `OPEN` and
     /// pre-`requestClose`. `OPEN → OPEN`.
@@ -296,9 +316,24 @@ pub enum PaymentChannelsInstruction<'a> {
         codama(account(name = "channel", writable)),
         codama(account(name = "instructions_sysvar"))
     )]
+    #[cfg(not(feature = "pq"))]
     SettleAndSeal(
         #[cfg_attr(feature = "idl", codama(name = "settle_and_seal_args"))]
         &'a settle_and_seal::SettleAndSealArgs,
+    ) = 4,
+    /// `pq` build's `settleAndSeal`, with an optional typed voucher;
+    /// `signer_key` only with a voucher. Named `settleAndSeal` in the `pq`
+    /// IDL (see [`Self::SettleTyped`]).
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "payee", signer)),
+        codama(account(name = "channel", writable)),
+        codama(account(name = "signer_key", optional))
+    )]
+    SettleAndSealTyped(
+        #[cfg_attr(feature = "idl", codama(name = "typed_settle_and_seal_args"))]
+        settle_and_seal::TypedSettleAndSealArgs<'a>,
     ) = 4,
 
     /// Payer-signed: starts the grace period by setting
@@ -391,6 +426,7 @@ pub enum PaymentChannelsInstruction<'a> {
         codama(account(name = "channel", writable)),
         codama(account(name = "instructions_sysvar"))
     )]
+    #[cfg(not(feature = "pq"))]
     SettleMetered = 14,
 
     /// Self-CPI target for the event pipeline; not part of the public
@@ -471,6 +507,33 @@ pub enum PaymentChannelsInstruction<'a> {
         codama(account(name = "token_program"))
     )]
     WithdrawPayerWithHooks = 13,
+    /// Permissionless: creates or grows a signer's key account by up to
+    /// 10 KiB toward its scheme's full length; `registerSigner` then fills
+    /// it. `[rent_payer (s, w), signer_key (w), system_program]`.
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "rent_payer", signer, writable)),
+        codama(account(name = "signer_key", writable)),
+        codama(account(name = "system_program", default_value = program("system")))
+    )]
+    AllocateSignerKey(
+        #[cfg_attr(feature = "idl", codama(name = "allocate_signer_key_args"))]
+        &'a allocate_signer_key::AllocateSignerKeyArgs,
+    ) = 15,
+    /// Permissionless: binds a typed signer's public key to the SIMD-0759
+    /// address it derives, stored for voucher verification.
+    /// `[rent_payer (s), signer_key (w)]`.
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "rent_payer", signer)),
+        codama(account(name = "signer_key", writable))
+    )]
+    RegisterSigner(
+        #[cfg_attr(feature = "idl", codama(name = "register_signer_args"))]
+        register_signer::RegisterSignerArgs<'a>,
+    ) = 16,
 }
 
 impl<'a> PaymentChannelsInstruction<'a> {
@@ -482,14 +545,21 @@ impl<'a> PaymentChannelsInstruction<'a> {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Open(_) => "open",
+            #[cfg(not(feature = "pq"))]
             Self::Settle => "settle",
+            #[cfg(feature = "pq")]
+            Self::SettleTyped(_) => "settle",
             Self::TopUp(_) => "top_up",
+            #[cfg(not(feature = "pq"))]
             Self::SettleAndSeal(_) => "settle_and_seal",
+            #[cfg(feature = "pq")]
+            Self::SettleAndSealTyped(_) => "settle_and_seal",
             Self::RequestClose => "request_close",
             Self::Seal => "seal",
             Self::Distribute(_) => "distribute",
             Self::WithdrawPayer => "withdraw_payer",
             Self::Reclaim => "reclaim",
+            #[cfg(not(feature = "pq"))]
             Self::SettleMetered => "settle_metered",
             Self::EmitEvent => "emit_event",
             #[cfg(feature = "hooks")]
@@ -500,6 +570,10 @@ impl<'a> PaymentChannelsInstruction<'a> {
             Self::DistributeWithHooks(_) => "distribute_with_hooks",
             #[cfg(feature = "hooks")]
             Self::WithdrawPayerWithHooks => "withdraw_payer_with_hooks",
+            #[cfg(feature = "pq")]
+            Self::AllocateSignerKey(_) => "allocate_signer_key",
+            #[cfg(feature = "pq")]
+            Self::RegisterSigner(_) => "register_signer",
         }
     }
 
@@ -510,10 +584,20 @@ impl<'a> PaymentChannelsInstruction<'a> {
 
         match *disc {
             open::DISCRIMINATOR => Ok(Self::Open(open::OpenArgs::load(rest)?)),
+            #[cfg(not(feature = "pq"))]
             settle::DISCRIMINATOR => Ok(Self::Settle),
+            #[cfg(feature = "pq")]
+            settle::DISCRIMINATOR => Ok(Self::SettleTyped(
+                crate::instructions::helpers::typed_voucher::TypedVoucherArgs::load(rest)?,
+            )),
             top_up::DISCRIMINATOR => Ok(Self::TopUp(top_up::TopUpArgs::load(rest)?)),
+            #[cfg(not(feature = "pq"))]
             settle_and_seal::DISCRIMINATOR => Ok(Self::SettleAndSeal(
                 settle_and_seal::SettleAndSealArgs::load(rest)?,
+            )),
+            #[cfg(feature = "pq")]
+            settle_and_seal::DISCRIMINATOR => Ok(Self::SettleAndSealTyped(
+                settle_and_seal::TypedSettleAndSealArgs::load(rest)?,
             )),
             request_close::DISCRIMINATOR => Ok(Self::RequestClose),
             seal::DISCRIMINATOR => Ok(Self::Seal),
@@ -522,6 +606,7 @@ impl<'a> PaymentChannelsInstruction<'a> {
             }
             withdraw_payer::DISCRIMINATOR => Ok(Self::WithdrawPayer),
             reclaim::DISCRIMINATOR => Ok(Self::Reclaim),
+            #[cfg(not(feature = "pq"))]
             settle_metered::DISCRIMINATOR => Ok(Self::SettleMetered),
             emit_event::DISCRIMINATOR => Ok(Self::EmitEvent),
             #[cfg(feature = "hooks")]
@@ -540,12 +625,22 @@ impl<'a> PaymentChannelsInstruction<'a> {
             withdraw_payer::WITH_HOOKS_DISCRIMINATOR if rest.is_empty() => {
                 Ok(Self::WithdrawPayerWithHooks)
             }
+            #[cfg(feature = "pq")]
+            allocate_signer_key::DISCRIMINATOR => Ok(Self::AllocateSignerKey(
+                allocate_signer_key::AllocateSignerKeyArgs::load(rest)?,
+            )),
+            #[cfg(feature = "pq")]
+            register_signer::DISCRIMINATOR => Ok(Self::RegisterSigner(
+                register_signer::RegisterSignerArgs::load(rest)?,
+            )),
             _ => Err(ProgramError::InvalidInstructionData),
         }
     }
 }
 
-#[cfg(test)]
+// The `pq` build replaces `settle` / `settleAndSeal` payloads and drops
+// `settleMetered`; its parsing is covered in `helpers::typed_voucher`.
+#[cfg(all(test, not(feature = "pq")))]
 mod tests {
     use super::*;
 

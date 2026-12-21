@@ -69,3 +69,17 @@ const _: () = assert!(
 pub const TREASURY_OWNER: pinocchio::Address = pinocchio::Address::new_from_array(
     const_crypto::bs58::decode_pubkey(solex::var!("treasury_owner")),
 );
+
+/// The Associated Token Account program every token account address of the
+/// channel (escrow, payer, payee, treasury) is derived under.
+///
+/// Mainnet, devnet and every surfpool fork have the canonical program, so
+/// every build but `pq` uses it. Edgenet's genesis has no ATA program and only
+/// accepts SBPFv3 deployments, so the `pq` channel names its own SBPFv3 build
+/// of SPL ATA through `vars.associated_token_program`.
+#[cfg(not(feature = "pq"))]
+pub const ASSOCIATED_TOKEN_PROGRAM_ID: pinocchio::Address = pinocchio_associated_token_account::ID;
+#[cfg(feature = "pq")]
+pub const ASSOCIATED_TOKEN_PROGRAM_ID: pinocchio::Address = pinocchio::Address::new_from_array(
+    const_crypto::bs58::decode_pubkey(solex::var!("associated_token_program")),
+);

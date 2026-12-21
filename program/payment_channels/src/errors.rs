@@ -107,6 +107,16 @@ pub enum PaymentChannelsError {
     ClaimExceedsCap = 240,
     #[error("Missing Ed25519 precompile ix at current-2")]
     MissingSecondEd25519Verification = 241,
+    #[error("Typed voucher signature does not verify")]
+    VoucherSignatureInvalid = 242,
+    #[error("Signer key account is not a registered key for this signer")]
+    SignerKeyInvalid = 243,
+    #[error("Public key and bump do not derive the signer address")]
+    SignerAddressMismatch = 244,
+    #[error("Typed voucher instruction data is malformed")]
+    TypedVoucherMalformed = 245,
+    #[error("Signature scheme is not supported by this deployment")]
+    UnsupportedSignatureScheme = 246,
 
     // distribution validation
     #[error("num_recipients outside [0, 32]")]

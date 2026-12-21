@@ -7,6 +7,10 @@ pub mod hash;
 pub mod token;
 pub mod token_extensions;
 pub mod transfer;
+#[cfg(feature = "pq")]
+pub mod typed_signer;
+#[cfg(feature = "pq")]
+pub mod typed_voucher;
 pub mod voucher;
 
 pub use distribution::{DistributionEntry, DistributionPreimage, MAX_DISTRIBUTION_RECIPIENTS};

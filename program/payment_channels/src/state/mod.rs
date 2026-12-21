@@ -1,5 +1,7 @@
 pub mod channel;
 pub mod common;
+#[cfg(feature = "pq")]
+pub mod signer_key;
 pub mod transmutable;
 
 pub use channel::{CHANNEL_SEED, Channel, ChannelStatus, ChannelWithHooks, SettlementWatermarks};

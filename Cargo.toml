@@ -14,3 +14,10 @@ overflow-checks = true
 opt-level       = 3
 lto             = true
 codegen-units   = 1
+
+# solana-ml-dsa's unrolled NTT does not lower with overflow checks on: the
+# extra branches push jumps past SBPF's 16-bit offset ("Branch target out of
+# insn range"). Its arithmetic is reduced by construction and tested against
+# FIPS 204 vectors upstream, which is how it ships (checks off).
+[profile.release.package.solana-ml-dsa]
+overflow-checks = false
