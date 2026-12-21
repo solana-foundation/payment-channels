@@ -21,6 +21,10 @@ pub enum AccountDiscriminator {
     /// program neither creates nor reads these accounts; the byte value is
     /// kept so no future account shape aliases the on-chain leftovers.
     ClosedChannel = 2,
+    /// Registered typed voucher signer key (`state::signer_key`). Only the
+    /// `pq` build creates these; the value is reserved in every build so no
+    /// other account shape can alias it.
+    SignerKey = 3,
 }
 
 impl TryFrom<u8> for AccountDiscriminator {
@@ -30,6 +34,7 @@ impl TryFrom<u8> for AccountDiscriminator {
         match value {
             1 => Ok(Self::Channel),
             2 => Ok(Self::ClosedChannel),
+            3 => Ok(Self::SignerKey),
             _ => Err(PaymentChannelsError::InvalidAccountDiscriminator.into()),
         }
     }

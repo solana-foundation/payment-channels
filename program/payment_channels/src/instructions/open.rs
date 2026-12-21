@@ -9,7 +9,6 @@ use pinocchio::{
     error::ProgramError,
     sysvars::{Sysvar, clock::Clock, rent::Rent},
 };
-use pinocchio_associated_token_account::instructions::CreateIdempotent;
 use pinocchio_system::instructions::{Allocate, Assign, Transfer as SystemTransfer};
 use pinocchio_token_2022::instructions::TransferChecked;
 
@@ -284,6 +283,71 @@ impl<'a> TryFrom<&'a mut [AccountView]> for OpenAccounts<'a> {
     }
 }
 
+/// ATA `CreateIdempotent` (instruction 1) against
+/// [`ASSOCIATED_TOKEN_PROGRAM_ID`](crate::constants::ASSOCIATED_TOKEN_PROGRAM_ID),
+/// which is not the canonical program on every deployment (see the constant).
+fn create_idempotent_ata(
+    funding_account: &AccountView,
+    account: &AccountView,
+    wallet: &AccountView,
+    mint: &AccountView,
+    system_program: &AccountView,
+    token_program: &AccountView,
+) -> ProgramResult {
+    use pinocchio::instruction::{InstructionAccount, InstructionView};
+    const CREATE_IDEMPOTENT: u8 = 1;
+    let accounts = [
+        InstructionAccount::writable_signer(funding_account.address()),
+        InstructionAccount::writable(account.address()),
+        InstructionAccount::readonly(wallet.address()),
+        InstructionAccount::readonly(mint.address()),
+        InstructionAccount::readonly(system_program.address()),
+        InstructionAccount::readonly(token_program.address()),
+    ];
+    let instruction = InstructionView {
+        program_id: &crate::constants::ASSOCIATED_TOKEN_PROGRAM_ID,
+        accounts: &accounts,
+        data: &[CREATE_IDEMPOTENT],
+    };
+    pinocchio::cpi::invoke(
+        &instruction,
+        &[
+            funding_account,
+            account,
+            wallet,
+            mint,
+            system_program,
+            token_program,
+        ],
+    )
+}
+
+/// The voucher author must be able to sign vouchers this build verifies.
+///
+/// Without `pq`, vouchers are Ed25519, so the signer must be an Ed25519 key
+/// (on-curve). With `pq`, vouchers are typed: the signer must be a SIMD-0759
+/// typed signer, which is off-curve, and must sign this transaction, which
+/// only a typed signer can do as an off-curve address. Its key is registered
+/// with `registerSigner` before its first voucher settles.
+#[cfg(not(feature = "pq"))]
+fn check_authorized_signer(authorized_signer: &AccountView) -> ProgramResult {
+    if authorized_signer.address().is_on_curve() {
+        return Ok(());
+    }
+    Err(PaymentChannelsError::InvalidAuthorizedSigner.into())
+}
+
+#[cfg(feature = "pq")]
+fn check_authorized_signer(authorized_signer: &AccountView) -> ProgramResult {
+    if authorized_signer.address().is_on_curve() {
+        return Err(PaymentChannelsError::InvalidAuthorizedSigner.into());
+    }
+    if !authorized_signer.is_signer() {
+        return Err(PaymentChannelsError::MissingRequiredSignature.into());
+    }
+    Ok(())
+}
+
 /// Payer-signed; creates the [`Channel`](crate::Channel) PDA, locks the
 /// deposit, and commits the distribution hash.
 pub fn process(
@@ -320,9 +384,7 @@ pub fn process(
         return Err(PaymentChannelsError::GracePeriodMustBeNonZero.into());
     }
 
-    if !accs.authorized_signer.address().is_on_curve() {
-        return Err(PaymentChannelsError::InvalidAuthorizedSigner.into());
-    }
+    check_authorized_signer(accs.authorized_signer)?;
 
     // Epoch window: the client-supplied `open_slot` must be current-or-past
     // (a future slot would let the payer stall the terminal close gate
@@ -417,15 +479,14 @@ pub fn process(
     // Create the escrow ATA owned by the channel PDA. Idempotent: tolerates
     // a pre-existing canonical ATA so a griefer cannot block open by
     // front-running ATA creation.
-    CreateIdempotent {
-        funding_account: accs.rent_payer,
-        account: &channel_ctx.channel_token_account,
-        wallet: &channel_ctx.channel,
-        mint: &channel_ctx.token_ctx.mint,
-        system_program: accs.system_program,
-        token_program: &channel_ctx.token_ctx.token_program,
-    }
-    .invoke()?;
+    create_idempotent_ata(
+        accs.rent_payer,
+        &channel_ctx.channel_token_account,
+        &channel_ctx.channel,
+        &channel_ctx.token_ctx.mint,
+        accs.system_program,
+        &channel_ctx.token_ctx.token_program,
+    )?;
 
     let hook_state = if let Some(config) = args.hook_config {
         Channel::init_at(

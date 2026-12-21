@@ -43,7 +43,7 @@ impl AccountValidator for AccountView {
     ) -> Result<(), AccountValidationError> {
         let (expected_address, _) = Address::find_program_address(
             &[owner.as_ref(), token_program.as_ref(), mint.as_ref()],
-            &pinocchio_associated_token_account::ID,
+            &crate::constants::ASSOCIATED_TOKEN_PROGRAM_ID,
         );
         if self.address() != &expected_address {
             return Err(AccountValidationError::AddressMismatch);
@@ -63,7 +63,7 @@ impl AccountValidator for AccountView {
                 token_ctx.token_program.address().as_ref(),
                 token_ctx.mint.address().as_ref(),
             ],
-            &pinocchio_associated_token_account::ID,
+            &crate::constants::ASSOCIATED_TOKEN_PROGRAM_ID,
         );
         if self.address() != &expected_address {
             return Err(AccountValidationError::AddressMismatch);

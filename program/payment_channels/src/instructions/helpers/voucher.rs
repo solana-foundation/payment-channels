@@ -176,7 +176,7 @@ fn validate_channel_and_expiry(
 ///
 /// The precompile proved `signer` signed the message and [`parse_signed`]
 /// pinned its layout and magic; the fields are read straight from it.
-fn validate_v1_voucher(
+pub(crate) fn validate_v1_voucher(
     channel_address: &Address,
     channel: &Channel,
     signer: &[u8; 32],

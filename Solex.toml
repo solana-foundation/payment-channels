@@ -51,3 +51,25 @@ vars = { treasury_owner = "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP" }
 [features.hooks]
 description = "V2 lifecycle hooks: openWithHooks, topUpWithHooks, distributeWithHooks, withdrawPayerWithHooks"
 channels = ["canary"]
+
+# canary with typed (post-quantum) vouchers, on edgenet
+# (https://edgenet.solana.com), the short-lived cluster that runs SIMD-0759
+# typed transaction signers. A deployment of its own: no Ed25519 vouchers and
+# no metered settlement, so no compatibility with Ed25519 channels. Its own
+# address and keys: nothing here is shared with a mainnet deployment.
+# keys/ is gitignored; both keypairs are local to the deploying machine.
+[channels.pq]
+description = "canary with typed (post-quantum) vouchers instead of Ed25519, edgenet only"
+includes = ["canary"]
+program_id = "7v9FqAs6c9qeobG8tPzUo8RnqbYHFmN1DoZ8TM8rZrhD"
+cluster = "edgenet"
+keypair = "keys/pq.json"
+upgrade_authority = "keys/edgenet-deployer.json"
+# Edgenet's genesis has no ATA program and takes only SBPFv3 deployments,
+# so this is an SBPFv3 build of SPL ATA 8.0.0 deployed there (see
+# ASSOCIATED_TOKEN_PROGRAM_ID in constants.rs).
+vars = { treasury_owner = "62vpbKiqYzHyig4f1nB4ToLFNg1RwP1t4fVF9kTpVDnP", associated_token_program = "BYNvZCX1rmtg63PMYX385VZfugAVEPFGdW7Rcr6YEAi5" }
+
+[features.pq]
+description = "Typed vouchers (SIMD-0759 signers, ML-DSA-44 today): settle and settleAndSeal take scheme and signature, allocateSignerKey + registerSigner store the key; no Ed25519 or metered settlement"
+channels = ["pq"]

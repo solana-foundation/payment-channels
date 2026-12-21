@@ -68,7 +68,7 @@ impl HookContextRuntime for HookContext {
         // rather than trusting an otherwise-unused caller-supplied account.
         let (refund_destination, _) = Address::find_program_address(
             &[ch.payer.as_ref(), token_program.as_ref(), ch.mint.as_ref()],
-            &pinocchio_associated_token_account::ID,
+            &crate::constants::ASSOCIATED_TOKEN_PROGRAM_ID,
         );
         Ok(Self {
             abi_version: 1,

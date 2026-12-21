@@ -208,3 +208,61 @@ const recipientAtaTail = () => [
     isSigner: false,
   }),
 ];
+
+// Codama reads the Rust source, not the cfg-expanded tree, so the raw IDL
+// holds both voucher families: the Ed25519 one every deployment but `pq`
+// builds (`settle`, `settleAndSeal`, `settleMetered`, read back from the
+// Ed25519 precompile), and the typed one of the `pq` build (`settleTyped`,
+// `settleAndSealTyped`, `allocateSignerKey`, `registerSigner`). Each IDL
+// keeps its deployment's family; the typed instructions take the canonical
+// names, since on the `pq` program they are `settle` and `settleAndSeal`.
+const ED25519_VOUCHER_INSTRUCTIONS = new Set(['settle', 'settleAndSeal', 'settleMetered']);
+const ED25519_VOUCHER_TYPES = new Set(['settleAndSealArgs', 'capVoucherArgs', 'claimVoucherArgs']);
+const TYPED_VOUCHER_INSTRUCTIONS = new Set([
+  'settleTyped',
+  'settleAndSealTyped',
+  'allocateSignerKey',
+  'registerSigner',
+]);
+const TYPED_VOUCHER_TYPES = new Set([
+  'typedVoucherArgs',
+  'typedSettleAndSealArgs',
+  'allocateSignerKeyArgs',
+  'registerSignerArgs',
+]);
+const TYPED_CANONICAL_NAMES = { settleTyped: 'settle', settleAndSealTyped: 'settleAndSeal' };
+
+export const selectVoucherFamily = (family) => ({
+  visitRoot(root) {
+    if (family !== 'ed25519' && family !== 'typed') {
+      throw new Error(`selectVoucherFamily: unknown family ${family}`);
+    }
+    const program = expectProgram(root);
+    const instructions = expectArray(program.instructions, 'program.instructions');
+    const definedTypes = expectArray(program.definedTypes, 'program.definedTypes');
+    for (const name of TYPED_VOUCHER_INSTRUCTIONS) {
+      if (!instructions.some((ix) => ix.name === name)) {
+        throw new Error(`selectVoucherFamily: raw IDL is missing ${name}`);
+      }
+    }
+    const [dropInstructions, dropTypes] =
+      family === 'ed25519'
+        ? [TYPED_VOUCHER_INSTRUCTIONS, TYPED_VOUCHER_TYPES]
+        : [ED25519_VOUCHER_INSTRUCTIONS, ED25519_VOUCHER_TYPES];
+    const kept = instructions
+      .filter((ix) => !dropInstructions.has(ix.name))
+      .map((ix) =>
+        family === 'typed' && TYPED_CANONICAL_NAMES[ix.name]
+          ? { ...ix, name: TYPED_CANONICAL_NAMES[ix.name] }
+          : ix,
+      );
+    return {
+      ...root,
+      program: {
+        ...program,
+        instructions: kept,
+        definedTypes: definedTypes.filter((type) => !dropTypes.has(type.name)),
+      },
+    };
+  },
+});

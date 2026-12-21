@@ -15,6 +15,10 @@ default = []
 # V2 lifecycle hooks. Channel-managed: Solex.toml [features.hooks] decides
 # which channels enable it; `solex build`/`solex test` pass --features.
 hooks = []
+# ML-DSA-44 vouchers for SIMD-0759 typed signers (registerMlDsaSigner,
+# settleMlDsa, settleAndSealMlDsa). Channel-managed: only the `pq` channel,
+# on edgenet, enables it.
+pq = ["dep:solana-ml-dsa"]
 # Retained for host integration harnesses that inspect the full core state.
 # On-chain consumers use payment-channel-kit instead. On SBF this program
 # still owns its allocator/panic handler; host library consumers link std because
@@ -44,6 +48,10 @@ codama                             = { version = "0.9.1", optional = true }
 const-crypto                       = "0.3"
 borsh                              = { version = "1", default-features = false, features = ["derive"] }
 thiserror                          = { version = "2", default-features = false }
+# crates.io has 0.1.0 only; 0.2.0 changed the prepared-key layout. Pinned to
+# the reviewed commit until 0.2.0 is published. Not audited: `pq` builds are
+# for edgenet only.
+solana-ml-dsa                      = { git = "https://github.com/blueshift-gg/solana-ml-dsa", rev = "ffbadd4c42d4f22def26374c0854a7f72a514dc1", optional = true }
 
 [dev-dependencies]
 # Agave 4 understands the SBPFv3 ELF layout emitted by platform-tools v1.58.
@@ -74,6 +82,9 @@ ctor                       = "0.2"
 solana-address-lookup-table-interface = { version = "^3", features = ["bincode"] }
 solana-compute-budget                 = { version = "^3", features = ["agave-unstable-api"] }
 solana-compute-budget-interface       = "^3"
+# Signs test vouchers for the `pq` scheme layer (FIPS 204, the crate the
+# SIMD-0759 reference SDK uses).
+ml-dsa                                = "0.1.3"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
