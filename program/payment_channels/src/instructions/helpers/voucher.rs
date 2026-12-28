@@ -85,7 +85,19 @@ pub fn verify_metered_pair(
     if cap_signer != channel.authorized_signer.as_array() {
         return Err(PaymentChannelsError::VoucherSignerMismatch.into());
     }
+    validate_metered_claim(channel_address, channel, cap, claim_signer, claim, now_unix)
+}
 
+/// The caller binds a fresh cap to this channel and its authorized signer.
+/// All deployments apply these same rules to the operator and cumulative amounts.
+pub(crate) fn validate_metered_claim(
+    channel_address: &Address,
+    channel: &Channel,
+    cap: &CapVoucherArgs,
+    claim_signer: &[u8; 32],
+    claim: &ClaimVoucherArgs,
+    now_unix: i64,
+) -> Result<u64, ProgramError> {
     validate_channel_and_expiry(
         &claim.channel_id,
         channel_address,
@@ -150,7 +162,7 @@ fn parse_signed<T: Transmutable>(
 
 /// Channel binding and freshness (`expires_at == 0` means no expiry), shared
 /// by every voucher kind.
-fn validate_channel_and_expiry(
+pub(crate) fn validate_channel_and_expiry(
     channel_id: &Address,
     channel_address: &Address,
     expires_at: i64,

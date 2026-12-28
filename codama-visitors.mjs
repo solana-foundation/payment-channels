@@ -6,12 +6,19 @@ import {
   bytesValueNode,
   constantDiscriminatorNode,
   constantValueNode,
+  definedTypeLinkNode,
   definedTypeNode,
+  enumEmptyVariantTypeNode,
+  enumStructVariantTypeNode,
+  enumTypeNode,
   eventNode,
   fixedSizeTypeNode,
   hiddenPrefixTypeNode,
   instructionRemainingAccountsNode,
+  numberTypeNode,
   publicKeyValueNode,
+  structFieldTypeNode,
+  structTypeNode,
 } from '@codama/nodes';
 
 const IDL_PATH = './program/payment_channels/idl/payment_channels.json';
@@ -209,18 +216,16 @@ const recipientAtaTail = () => [
   }),
 ];
 
-// Codama reads the Rust source, not the cfg-expanded tree, so the raw IDL
-// holds both voucher families: the Ed25519 one every deployment but `pq`
-// builds (`settle`, `settleAndSeal`, `settleMetered`, read back from the
-// Ed25519 precompile), and the typed one of the `pq` build (`settleTyped`,
-// `settleAndSealTyped`, `allocateSignerKey`, `registerSigner`). Each IDL
-// keeps its deployment's family; the typed instructions take the canonical
-// names, since on the `pq` program they are `settle` and `settleAndSeal`.
+// Codama scans both families before cfg expansion. The deployments share
+// the cap and claim messages, but carry the signatures differently.
 const ED25519_VOUCHER_INSTRUCTIONS = new Set(['settle', 'settleAndSeal', 'settleMetered']);
-const ED25519_VOUCHER_TYPES = new Set(['settleAndSealArgs', 'capVoucherArgs', 'claimVoucherArgs']);
+const ED25519_VOUCHER_TYPES = new Set(['settleAndSealArgs']);
 const TYPED_VOUCHER_INSTRUCTIONS = new Set([
   'settleTyped',
   'settleAndSealTyped',
+  'settleMeteredTyped',
+  'storeMeteredCap',
+  'closeMeteredCap',
   'allocateSignerKey',
   'registerSigner',
 ]);
@@ -230,7 +235,69 @@ const TYPED_VOUCHER_TYPES = new Set([
   'allocateSignerKeyArgs',
   'registerSignerArgs',
 ]);
-const TYPED_CANONICAL_NAMES = { settleTyped: 'settle', settleAndSealTyped: 'settleAndSeal' };
+const TYPED_CANONICAL_NAMES = {
+  settleTyped: 'settle',
+  settleAndSealTyped: 'settleAndSeal',
+  settleMeteredTyped: 'settleMetered',
+};
+
+// A cap may be followed immediately by a claim. Its ML-DSA-44 signature
+// therefore has a fixed width, with neither a size prefix nor a tail decoder.
+function typedVoucherTypes(types) {
+  const field = (name, type) => structFieldTypeNode({ name, type });
+  const link = definedTypeLinkNode;
+  const u8 = () => numberTypeNode('u8');
+  const signed = (name, message) =>
+    definedTypeNode({
+      name,
+      type: structTypeNode([
+        field('voucher', link(message)),
+        field('scheme', u8()),
+        field('signature', fixedSizeTypeNode(bytesTypeNode(), 2420)),
+      ]),
+    });
+  const variant = (name, fields) => enumStructVariantTypeNode(name, structTypeNode(fields));
+  const metered = () => [
+    variant('cached', [field('claim', link('signedClaim'))]),
+    variant('inline', [field('cap', link('signedCap')), field('claim', link('signedClaim'))]),
+  ];
+  // settleMetered uses tags 0/1. The cooperative close keeps its existing
+  // none/voucher encodings and appends the same metered variants at 2/3.
+  const seal = enumTypeNode(
+    [
+      enumEmptyVariantTypeNode('none'),
+      variant('voucher', [field('voucher', link('typedVoucherArgs'))]),
+      ...metered(),
+    ],
+    { size: u8() },
+  );
+  return [
+    ...types.map((t) => (t.name === 'typedSettleAndSealArgs' ? { ...t, type: seal } : t)),
+    signed('signedCap', 'capVoucherArgs'),
+    signed('signedClaim', 'claimVoucherArgs'),
+    definedTypeNode({ name: 'typedMeteredPayload', type: enumTypeNode(metered(), { size: u8() }) }),
+  ];
+}
+
+function typedInstruction(ix) {
+  const name = TYPED_CANONICAL_NAMES[ix.name] ?? ix.name;
+  if (name === 'settleAndSeal') {
+    // The program checks the exact account count for each tag.
+    return { ...ix, name, optionalAccountStrategy: 'omitted' };
+  }
+  if (name !== 'settleMetered' && name !== 'storeMeteredCap') return { ...ix, name };
+  const payload = name === 'settleMetered' ? 'typedMeteredPayload' : 'signedCap';
+  if (!ix.arguments.some((arg) => arg.name === payload)) {
+    throw new Error(`Missing ${name} argument ${payload}`);
+  }
+  return {
+    ...ix,
+    name,
+    arguments: ix.arguments.map((arg) =>
+      arg.name === payload ? { ...arg, type: definedTypeLinkNode(payload) } : arg,
+    ),
+  };
+}
 
 export const selectVoucherFamily = (family) => ({
   visitRoot(root) {
@@ -249,19 +316,14 @@ export const selectVoucherFamily = (family) => ({
       family === 'ed25519'
         ? [TYPED_VOUCHER_INSTRUCTIONS, TYPED_VOUCHER_TYPES]
         : [ED25519_VOUCHER_INSTRUCTIONS, ED25519_VOUCHER_TYPES];
-    const kept = instructions
-      .filter((ix) => !dropInstructions.has(ix.name))
-      .map((ix) =>
-        family === 'typed' && TYPED_CANONICAL_NAMES[ix.name]
-          ? { ...ix, name: TYPED_CANONICAL_NAMES[ix.name] }
-          : ix,
-      );
+    const kept = instructions.filter((ix) => !dropInstructions.has(ix.name));
+    const types = definedTypes.filter((type) => !dropTypes.has(type.name));
     return {
       ...root,
       program: {
         ...program,
-        instructions: kept,
-        definedTypes: definedTypes.filter((type) => !dropTypes.has(type.name)),
+        instructions: family === 'typed' ? kept.map(typedInstruction) : kept,
+        definedTypes: family === 'typed' ? typedVoucherTypes(types) : types,
       },
     };
   },

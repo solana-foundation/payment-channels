@@ -49,7 +49,7 @@ solex::declare_id!();
 // own for SIMD-0759 typed signers: `settle` and `settleAndSeal` take a typed
 // voucher (scheme byte and signature in the instruction data) instead of an
 // Ed25519 precompile instruction, `allocateSignerKey` / `registerSigner`
-// store the signer's key, and `settleMetered` is not built. No Ed25519
+// store the signer's key, and `settleMetered` accepts a cached or inline cap. No Ed25519
 // voucher path remains, by design: it is a new address with no Ed25519
 // channels to stay compatible with.
 //
@@ -108,6 +108,16 @@ fn process_instruction(
         PaymentChannelsInstruction::Reclaim => reclaim::process(program_id, accounts),
         #[cfg(not(feature = "pq"))]
         PaymentChannelsInstruction::SettleMetered => settle_metered::process(program_id, accounts),
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::SettleMeteredTyped(data) => {
+            pq_metered::settle(program_id, accounts, data)
+        }
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::StoreMeteredCap(data) => {
+            pq_metered::store(program_id, accounts, data)
+        }
+        #[cfg(feature = "pq")]
+        PaymentChannelsInstruction::CloseMeteredCap => pq_metered::close(program_id, accounts),
         PaymentChannelsInstruction::EmitEvent => emit_event::process(program_id, accounts),
         #[cfg(feature = "pq")]
         PaymentChannelsInstruction::AllocateSignerKey(args) => {
