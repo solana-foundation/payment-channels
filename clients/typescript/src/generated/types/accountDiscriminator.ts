@@ -18,6 +18,7 @@ import {
 export enum AccountDiscriminator {
   Channel,
   ClosedChannel,
+  SignerKey,
 }
 
 export type AccountDiscriminatorArgs = AccountDiscriminator;
