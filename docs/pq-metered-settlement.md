@@ -1,8 +1,7 @@
 # Metered settlement on the pq build
 
-This experiment extends [#114](https://github.com/solana-foundation/payment-channels/pull/114)
-at `15dc74de07366dc23a5f32aa47079a3626f9cb77` with the metered vouchers from
-[#110](https://github.com/solana-foundation/payment-channels/pull/110).
+The `pq` build uses the typed signers from [#114](https://github.com/solana-foundation/payment-channels/pull/114)
+for the metered vouchers described in [#110](https://github.com/solana-foundation/payment-channels/pull/110).
 The client signs a cumulative ceiling for an operator. The operator signs a
 cumulative claim for actual usage. An accepted claim advances the channel's
 settled amount. Distribution remains a separate step.
@@ -132,8 +131,15 @@ It selects CU and loaded-account limits and deduplicates account keys.
 The optional [Edgenet reference](https://github.com/67-trading-io/post-quantum-research/blob/5c5e59880451e838395b9912a8bc61e4829d10d3/experiments/003-solana-edgenet-multi-signer/evidence/transaction.bin)
 checks the SHA-256 and layout of a two-signer transfer at slot 1,007,431.
 That transfer has a 196-byte message and two 3,734-byte signer entries.
-The settlement envelopes are sizing fixtures only. Native v2 submission,
-confirmation and cost on a deployed program remain untested.
+The settlement envelopes are sizing fixtures. The repeated claims above
+ran in LiteSVM.
+
+In a [separate Edgenet deployment](https://github.com/solana-foundation/payment-channels/pull/114#issuecomment-8158720191),
+storing the cap took 6,489 bytes. A subsequent `settleAndSeal` with the
+operator's signed claim and receipt cleanup took 6,433 bytes. The payee
+paid the transaction fee. That build also tested an alternative close
+using the payee's transaction signature. This implementation requires a
+separately signed operator claim for every metered settlement.
 
 ## Reproduction
 

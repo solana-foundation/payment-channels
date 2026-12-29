@@ -54,9 +54,8 @@ channels = ["canary"]
 
 # canary with typed (post-quantum) vouchers, on edgenet
 # (https://edgenet.solana.com), the short-lived cluster that runs SIMD-0759
-# typed transaction signers. A deployment of its own: no Ed25519 vouchers and
-# no metered settlement, so no compatibility with Ed25519 channels. Its own
-# address and keys: nothing here is shared with a mainnet deployment.
+# typed transaction signers. This deployment uses its own address and keys.
+# Ordinary and metered vouchers both use registered typed signers.
 # keys/ is gitignored; both keypairs are local to the deploying machine.
 [channels.pq]
 description = "canary with typed (post-quantum) vouchers instead of Ed25519, edgenet only"
@@ -71,5 +70,5 @@ upgrade_authority = "keys/edgenet-deployer.json"
 vars = { treasury_owner = "62vpbKiqYzHyig4f1nB4ToLFNg1RwP1t4fVF9kTpVDnP", associated_token_program = "BYNvZCX1rmtg63PMYX385VZfugAVEPFGdW7Rcr6YEAi5" }
 
 [features.pq]
-description = "Typed vouchers (SIMD-0759 signers, ML-DSA-44 today): settle and settleAndSeal take scheme and signature, allocateSignerKey + registerSigner store the key; no Ed25519 or metered settlement"
+description = "Typed vouchers (SIMD-0759, ML-DSA-44) for settle, settleMetered and settleAndSeal. Metered claims can reuse a stored client cap."
 channels = ["pq"]
