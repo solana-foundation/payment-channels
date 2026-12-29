@@ -11,7 +11,8 @@ raw_idl_file  := program_dir / "idl/payment_channels.raw.json"
 # Preserve the compiler/ISA used by the existing Mollusk regression suite and
 # baseline benchmarks. This selects an ISA, not an account ABI.
 v1_sbf_args := "--tools-version v1.52 --arch v0"
-runtime_sbf_args := "--tools-version v1.58 --arch v3"
+runtime_tools := "--tools-version v1.58"
+runtime_sbf_args := runtime_tools + " --arch v3"
 
 default:
     @just --list
@@ -120,6 +121,26 @@ test-program: generate-client test-v2-hooks
 test-program-v3: generate-client
     cd {{program_dir}} && cargo build-sbf {{runtime_sbf_args}} --sbf-out-dir ../../target/deploy-v3
     cd {{program_dir}} && PAYMENT_CHANNELS_SO=../../target/deploy-v3/payment_channels.so cargo test --test instructions -- --skip ::integration::
+
+# Use the same PQ toolchain for Mollusk (v0) and LiteSVM (v3).
+# The other integration suites target the Ed25519 instruction set.
+test-pq:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export SOLEX_CHANNEL=pq
+    cargo test --locked -p payment_channels --lib --features pq
+    cargo test --locked -p payment_channels --lib --features pq,hooks
+    cargo clippy --locked -p payment_channels --features pq,hooks,no-entrypoint \
+        --lib --test pq_metered -- -D warnings
+    for arch in v0 v3; do
+        cargo build-sbf {{runtime_tools}} --arch "$arch" \
+            --manifest-path {{program_dir}}/Cargo.toml --features pq,hooks \
+            --sbf-out-dir "$PWD/target/deploy-pq-$arch"
+    done
+    export PAYMENT_CHANNELS_SO="$PWD/target/deploy-pq-v0/payment_channels.so"
+    export PAYMENT_CHANNELS_V3_SO="$PWD/target/deploy-pq-v3/payment_channels.so"
+    RUST_LOG=error cargo test --locked -p payment_channels --features pq,hooks,no-entrypoint \
+        --test pq_metered -- --nocapture --test-threads=1
 
 test-client: generate-client
     cd {{ts_client_dir}} && pnpm run test

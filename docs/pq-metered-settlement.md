@@ -143,29 +143,15 @@ separately signed operator claim for every metered settlement.
 
 ## Reproduction
 
-Tested on Ubuntu 24.04.5 with Rust 1.101.0, cargo-build-sbf 4.6.0,
-platform-tools v1.58 and Python 3.12.3. Start at the repository root.
+The table above was recorded at `36acbe0` on Ubuntu 24.04.5 with Rust 1.101.0,
+cargo-build-sbf 4.6.0, platform-tools v1.58 and Python 3.12.3.
+Run the same scenarios from the repository root with the PQ CI recipe.
 
 ```sh
 set -eu
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2
 SOLEX_CHANNEL=stable cargo test --locked -p payment_channels --lib
-export SOLEX_CHANNEL=pq
-cargo test --locked -p payment_channels --lib --features pq
-cargo test --locked -p payment_channels --lib --features pq,hooks
-cargo clippy --locked -p payment_channels --features pq,hooks,no-entrypoint \
-  --lib --test pq_metered -- -D warnings
-for arch in v0 v3
-do
-  cargo build-sbf --tools-version v1.58 --arch "$arch" \
-    --manifest-path program/payment_channels/Cargo.toml --features pq,hooks \
-    --sbf-out-dir "$PWD/target/deploy-pq-$arch"
-done
-export PAYMENT_CHANNELS_SO="$PWD/target/deploy-pq-v0/payment_channels.so"
-export PAYMENT_CHANNELS_V3_SO="$PWD/target/deploy-pq-v3/payment_channels.so"
-RUST_LOG=error cargo test --locked -p payment_channels \
-  --features pq,hooks,no-entrypoint --test pq_metered -- \
-  --nocapture --test-threads=1 >integration.log 2>&1
+just test-pq >integration.log 2>&1
 python3 scripts/pq_metered_wire.py --execution integration.log >measurements.json
 ```
 
