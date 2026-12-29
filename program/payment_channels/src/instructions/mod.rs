@@ -4,6 +4,8 @@ pub mod distribute;
 pub mod emit_event;
 pub mod helpers;
 pub mod open;
+#[cfg(feature = "pq")]
+pub mod pq_metered;
 pub mod reclaim;
 #[cfg(feature = "pq")]
 pub mod register_signer;
@@ -321,15 +323,15 @@ pub enum PaymentChannelsInstruction<'a> {
         #[cfg_attr(feature = "idl", codama(name = "settle_and_seal_args"))]
         &'a settle_and_seal::SettleAndSealArgs,
     ) = 4,
-    /// `pq` build's `settleAndSeal`, with an optional typed voucher;
-    /// `signer_key` only with a voucher. Named `settleAndSeal` in the `pq`
-    /// IDL (see [`Self::SettleTyped`]).
+    /// Final typed settlement. For a metered claim, signer_key is the receipt
+    /// (tag 2) or client key (tag 3), followed by the operator key.
     #[cfg(feature = "pq")]
     #[cfg_attr(
         feature = "idl",
         codama(account(name = "payee", signer)),
         codama(account(name = "channel", writable)),
-        codama(account(name = "signer_key", optional))
+        codama(account(name = "signer_key", optional)),
+        codama(account(name = "operator_signer_key", optional))
     )]
     SettleAndSealTyped(
         #[cfg_attr(feature = "idl", codama(name = "typed_settle_and_seal_args"))]
@@ -428,6 +430,43 @@ pub enum PaymentChannelsInstruction<'a> {
     )]
     #[cfg(not(feature = "pq"))]
     SettleMetered = 14,
+
+    /// Apply a typed claim under a cached (0) or inline (1) signed cap.
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "channel", writable)),
+        codama(account(name = "receipt_or_signer_key")),
+        codama(account(name = "operator_signer_key"))
+    )]
+    SettleMeteredTyped(
+        #[cfg_attr(feature = "idl", codama(name = "typed_metered_payload"), codama(type = bytes))]
+        &'a [u8],
+    ) = 14,
+
+    /// Register an immutable, reusable signed cap for this channel.
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "rent_payer", signer, writable)),
+        codama(account(name = "channel")),
+        codama(account(name = "signer_key")),
+        codama(account(name = "receipt", writable)),
+        codama(account(name = "system_program", default_value = program("system")))
+    )]
+    StoreMeteredCap(
+        #[cfg_attr(feature = "idl", codama(name = "signed_cap"), codama(type = bytes))] &'a [u8],
+    ) = 17,
+
+    /// Reclaim an unusable receipt's rent for its original funder.
+    #[cfg(feature = "pq")]
+    #[cfg_attr(
+        feature = "idl",
+        codama(account(name = "channel")),
+        codama(account(name = "receipt", writable)),
+        codama(account(name = "rent_payer", writable))
+    )]
+    CloseMeteredCap = 18,
 
     /// Self-CPI target for the event pipeline; not part of the public
     /// instruction set. `228 = EVENT_IX_TAG_LE[0]`: self-CPI event data
@@ -561,6 +600,12 @@ impl<'a> PaymentChannelsInstruction<'a> {
             Self::Reclaim => "reclaim",
             #[cfg(not(feature = "pq"))]
             Self::SettleMetered => "settle_metered",
+            #[cfg(feature = "pq")]
+            Self::SettleMeteredTyped(_) => "settle_metered",
+            #[cfg(feature = "pq")]
+            Self::StoreMeteredCap(_) => "store_metered_cap",
+            #[cfg(feature = "pq")]
+            Self::CloseMeteredCap => "close_metered_cap",
             Self::EmitEvent => "emit_event",
             #[cfg(feature = "hooks")]
             Self::OpenWithHooks(_) => "open_with_hooks",
@@ -608,6 +653,12 @@ impl<'a> PaymentChannelsInstruction<'a> {
             reclaim::DISCRIMINATOR => Ok(Self::Reclaim),
             #[cfg(not(feature = "pq"))]
             settle_metered::DISCRIMINATOR => Ok(Self::SettleMetered),
+            #[cfg(feature = "pq")]
+            pq_metered::SETTLE => Ok(Self::SettleMeteredTyped(rest)),
+            #[cfg(feature = "pq")]
+            pq_metered::STORE => Ok(Self::StoreMeteredCap(rest)),
+            #[cfg(feature = "pq")]
+            pq_metered::CLOSE if rest.is_empty() => Ok(Self::CloseMeteredCap),
             emit_event::DISCRIMINATOR => Ok(Self::EmitEvent),
             #[cfg(feature = "hooks")]
             open::WITH_HOOKS_DISCRIMINATOR => {
@@ -638,8 +689,7 @@ impl<'a> PaymentChannelsInstruction<'a> {
     }
 }
 
-// The `pq` build replaces `settle` / `settleAndSeal` payloads and drops
-// `settleMetered`; its parsing is covered in `helpers::typed_voucher`.
+// The typed deployment has its own settlement payloads and dispatch tests.
 #[cfg(all(test, not(feature = "pq")))]
 mod tests {
     use super::*;

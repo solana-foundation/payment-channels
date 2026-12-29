@@ -34,23 +34,30 @@ pub fn deallocate_channel(
     channel: &mut AccountView,
     rent_payer: &mut AccountView,
 ) -> ProgramResult {
-    // Direct lamport arithmetic is valid here: the channel is program-owned
+    refund_and_close(channel, rent_payer)
+}
+
+/// Drain a program account after the caller has checked its lifecycle and rent recipient.
+pub(crate) fn refund_and_close(
+    source: &mut AccountView,
+    rent_payer: &mut AccountView,
+) -> ProgramResult {
+    // Direct lamport arithmetic is valid here: the source is program-owned
     // (debitable by this program) and the instruction-wide lamport sum is
     // preserved.
-    let drained = channel.lamports();
+    let drained = source.lamports();
     let new_rent_payer_bal = rent_payer
         .lamports()
         .checked_add(drained)
         .ok_or(PaymentChannelsError::RentPayerBalanceOverflow)?;
     rent_payer.set_lamports(new_rent_payer_bal);
-    channel.set_lamports(0);
+    source.set_lamports(0);
 
     // Zero owner + data_len (lamports already 0); the runtime zeroes the
     // data bytes and reaps the account at instruction end. Within this
     // transaction any later instruction sees `data_len == 0`, so
-    // `Channel::load` rejects the dead account on length before anything
-    // else runs.
-    channel.close()
+    // account loaders reject the empty data.
+    source.close()
 }
 
 /// Constructs the PDA signer seeds for a channel account.

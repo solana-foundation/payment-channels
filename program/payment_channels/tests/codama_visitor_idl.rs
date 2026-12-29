@@ -1,6 +1,5 @@
 use serde_json::Value;
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use payment_channels::event_engine::EventDiscriminator;
@@ -66,18 +65,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn snake_to_camel(s: &str) -> String {
+fn camel_to_snake(s: &str) -> String {
     let mut out = String::new();
-    let mut upper = false;
     for c in s.chars() {
-        if c == '_' {
-            upper = true;
-        } else if upper {
-            out.extend(c.to_uppercase());
-            upper = false;
-        } else {
-            out.push(c);
+        if c.is_ascii_uppercase() {
+            out.push('_');
         }
+        out.push(c.to_ascii_lowercase());
     }
     out
 }
@@ -158,48 +152,47 @@ fn idl_event_types_remain_in_defined_types() {
     }
 }
 
+/// Only inspect V1 account destructuring. A payload parser can bind trailing
+/// bytes, and `process_typed` can use a different shape in the same module.
+fn v1_account_pattern(source: &str) -> Option<&str> {
+    source
+        .split("fn ")
+        .filter(|body| body.starts_with("try_from(") || body.starts_with("process("))
+        .flat_map(|body| body.split("let [").skip(1))
+        .filter_map(|binding| binding.split_once(']'))
+        .find_map(|(pattern, rhs)| {
+            rhs.trim_start()
+                .starts_with("= accounts")
+                .then_some(pattern)
+        })
+}
+
 /// Locks the invariant the enforce-fixed-account-shapes script rests on:
 /// V1 handlers with dynamic-tail destructuring (`@ ..`) mirror the IDL.
 /// Hooked variants share handlers but append explicitly privileged callback metas.
 #[test]
 fn dynamic_tail_handlers_match_idl_remaining_accounts() {
     let idl = committed_idl();
-    let idl_tails: BTreeSet<String> = idl
+    let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/instructions");
+    let instructions = idl
         .pointer("/program/instructions")
         .and_then(Value::as_array)
-        .expect("instructions")
-        .iter()
-        .filter(|ix| !ix["name"].as_str().unwrap().ends_with("WithHooks"))
-        .filter(|ix| {
-            ix.get("remainingAccounts")
-                .and_then(Value::as_array)
-                .is_some_and(|r| !r.is_empty())
-        })
-        .map(|ix| ix["name"].as_str().expect("instruction name").to_string())
-        .collect();
-
-    let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/instructions");
-    let mut source_tails = BTreeSet::new();
-    for entry in std::fs::read_dir(&src_dir).expect("read src/instructions") {
-        let path = entry.expect("dir entry").path();
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue; // skips the helpers/ subdirectory too
-        }
-        let stem = path.file_stem().unwrap().to_str().unwrap();
-        if stem == "mod" {
+        .expect("instructions");
+    for ix in instructions {
+        let name = ix["name"].as_str().expect("instruction name");
+        if name.ends_with("WithHooks") {
             continue;
         }
-        let source = std::fs::read_to_string(&path).expect("read instruction source");
-        if source.contains("@ ..") {
-            source_tails.insert(snake_to_camel(stem));
-        }
+        let path = src_dir.join(format!("{}.rs", camel_to_snake(name)));
+        let source = std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("missing V1 handler for {name}: {e}"));
+        let pattern = v1_account_pattern(&source)
+            .unwrap_or_else(|| panic!("missing V1 account pattern for {name}"));
+        let has_tail = ix["remainingAccounts"]
+            .as_array()
+            .is_some_and(|tail| !tail.is_empty());
+        assert_eq!(pattern.contains(".."), has_tail, "{name} remainingAccounts");
     }
-
-    assert_eq!(
-        source_tails, idl_tails,
-        "on-chain dynamic-tail handlers and IDL remainingAccounts diverged, \
-         update the distribute tail injection in codama-visitors.mjs"
-    );
 
     for name in [
         "openWithHooks",

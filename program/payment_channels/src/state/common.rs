@@ -25,6 +25,8 @@ pub enum AccountDiscriminator {
     /// `pq` build creates these; the value is reserved in every build so no
     /// other account shape can alias it.
     SignerKey = 3,
+    // Tag 4 is reserved for the typed-only metered receipt. Its layout and
+    // decoder live in instructions::pq_metered, outside the stable IDL.
 }
 
 impl TryFrom<u8> for AccountDiscriminator {

@@ -45,6 +45,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-geiger
         run: cargo install --locked cargo-geiger
-      # Geiger exits non-zero on any unsafe; always true here via pinocchio.
-      # Keep the report informational rather than gating.
-      - run: cd program/payment_channels && cargo geiger --all-features --output-format GitHubMarkdown || true
+      # Geiger also exits non-zero on scan warnings. Keep the report informational.
+      - name: Report unsafe usage
+        working-directory: program/payment_channels
+        env:
+          # --all-features enables the typed signers and their channel variables.
+          SOLEX_CHANNEL: pq
+          # Deep dependency syntax trees can overflow the scanner's worker stack.
+          RUST_MIN_STACK: "16777216"
+        run: cargo geiger --all-features --output-format GitHubMarkdown || true

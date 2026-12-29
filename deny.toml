@@ -53,6 +53,10 @@ ignore = [
     "RUSTSEC-2026-0391",
     "RUSTSEC-2026-0398",
     "RUSTSEC-2026-0403",
+    # Only the legacy dev dependency still uses curve25519-dalek 3.2.0.
+    # It enables u64_backend, not the affected nightly simd_backend.
+    # The 4.x dependency is fixed in 4.1.4.
+    { id = "RUSTSEC-2026-0620", allow = ["ed25519-dalek@1.0.1"] },
 ]
 
 [licenses]

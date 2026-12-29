@@ -529,25 +529,77 @@
         "kind": "definedTypeNode",
         "name": "typedSettleAndSealArgs",
         "type": {
-          "fields": [
+          "kind": "enumTypeNode",
+          "size": {
+            "endian": "le",
+            "format": "u8",
+            "kind": "numberTypeNode"
+          },
+          "variants": [
             {
-              "kind": "structFieldTypeNode",
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "none"
+            },
+            {
+              "kind": "enumStructVariantTypeNode",
               "name": "voucher",
-              "type": {
-                "item": {
-                  "kind": "definedTypeLinkNode",
-                  "name": "typedVoucherArgs"
-                },
-                "kind": "optionTypeNode",
-                "prefix": {
-                  "endian": "le",
-                  "format": "u8",
-                  "kind": "numberTypeNode"
-                }
+              "struct": {
+                "fields": [
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "voucher",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "typedVoucherArgs"
+                    }
+                  }
+                ],
+                "kind": "structTypeNode"
+              }
+            },
+            {
+              "kind": "enumStructVariantTypeNode",
+              "name": "cached",
+              "struct": {
+                "fields": [
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "claim",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "signedClaim"
+                    }
+                  }
+                ],
+                "kind": "structTypeNode"
+              }
+            },
+            {
+              "kind": "enumStructVariantTypeNode",
+              "name": "inline",
+              "struct": {
+                "fields": [
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "cap",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "signedCap"
+                    }
+                  },
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "claim",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "signedClaim"
+                    }
+                  }
+                ],
+                "kind": "structTypeNode"
               }
             }
-          ],
-          "kind": "structTypeNode"
+          ]
         }
       },
       {
@@ -599,6 +651,113 @@
             {
               "kind": "structFieldTypeNode",
               "name": "cumulativeAmount",
+              "type": {
+                "endian": "le",
+                "format": "u64",
+                "kind": "numberTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "expiresAt",
+              "type": {
+                "endian": "le",
+                "format": "i64",
+                "kind": "numberTypeNode"
+              }
+            }
+          ],
+          "kind": "structTypeNode"
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "capVoucherArgs",
+        "type": {
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "magic",
+              "type": {
+                "count": {
+                  "kind": "fixedCountNode",
+                  "value": 2
+                },
+                "item": {
+                  "endian": "le",
+                  "format": "u8",
+                  "kind": "numberTypeNode"
+                },
+                "kind": "arrayTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "channelId",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "capCumulative",
+              "type": {
+                "endian": "le",
+                "format": "u64",
+                "kind": "numberTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "expiresAt",
+              "type": {
+                "endian": "le",
+                "format": "i64",
+                "kind": "numberTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "operator",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            }
+          ],
+          "kind": "structTypeNode"
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "claimVoucherArgs",
+        "type": {
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "magic",
+              "type": {
+                "count": {
+                  "kind": "fixedCountNode",
+                  "value": 2
+                },
+                "item": {
+                  "endian": "le",
+                  "format": "u8",
+                  "kind": "numberTypeNode"
+                },
+                "kind": "arrayTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "channelId",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "claimCumulative",
               "type": {
                 "endian": "le",
                 "format": "u64",
@@ -704,6 +863,136 @@
               "discriminator": 3,
               "kind": "enumEmptyVariantTypeNode",
               "name": "signerKey"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "signedCap",
+        "type": {
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "voucher",
+              "type": {
+                "kind": "definedTypeLinkNode",
+                "name": "capVoucherArgs"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "scheme",
+              "type": {
+                "endian": "le",
+                "format": "u8",
+                "kind": "numberTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "signature",
+              "type": {
+                "kind": "fixedSizeTypeNode",
+                "size": 2420,
+                "type": {
+                  "kind": "bytesTypeNode"
+                }
+              }
+            }
+          ],
+          "kind": "structTypeNode"
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "signedClaim",
+        "type": {
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "voucher",
+              "type": {
+                "kind": "definedTypeLinkNode",
+                "name": "claimVoucherArgs"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "scheme",
+              "type": {
+                "endian": "le",
+                "format": "u8",
+                "kind": "numberTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "signature",
+              "type": {
+                "kind": "fixedSizeTypeNode",
+                "size": 2420,
+                "type": {
+                  "kind": "bytesTypeNode"
+                }
+              }
+            }
+          ],
+          "kind": "structTypeNode"
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "typedMeteredPayload",
+        "type": {
+          "kind": "enumTypeNode",
+          "size": {
+            "endian": "le",
+            "format": "u8",
+            "kind": "numberTypeNode"
+          },
+          "variants": [
+            {
+              "kind": "enumStructVariantTypeNode",
+              "name": "cached",
+              "struct": {
+                "fields": [
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "claim",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "signedClaim"
+                    }
+                  }
+                ],
+                "kind": "structTypeNode"
+              }
+            },
+            {
+              "kind": "enumStructVariantTypeNode",
+              "name": "inline",
+              "struct": {
+                "fields": [
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "cap",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "signedCap"
+                    }
+                  },
+                  {
+                    "kind": "structFieldTypeNode",
+                    "name": "claim",
+                    "type": {
+                      "kind": "definedTypeLinkNode",
+                      "name": "signedClaim"
+                    }
+                  }
+                ],
+                "kind": "structTypeNode"
+              }
             }
           ]
         }
@@ -2652,6 +2941,13 @@
             "isWritable": false,
             "kind": "instructionAccountNode",
             "name": "signerKey"
+          },
+          {
+            "isOptional": true,
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "operatorSignerKey"
           }
         ],
         "arguments": [
@@ -2686,7 +2982,8 @@
           }
         ],
         "kind": "instructionNode",
-        "name": "settleAndSeal"
+        "name": "settleAndSeal",
+        "optionalAccountStrategy": "omitted"
       },
       {
         "accounts": [
@@ -2995,6 +3292,179 @@
         ],
         "kind": "instructionNode",
         "name": "reclaim"
+      },
+      {
+        "accounts": [
+          {
+            "isSigner": false,
+            "isWritable": true,
+            "kind": "instructionAccountNode",
+            "name": "channel"
+          },
+          {
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "receiptOrSignerKey"
+          },
+          {
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "operatorSignerKey"
+          }
+        ],
+        "arguments": [
+          {
+            "defaultValue": {
+              "kind": "numberValueNode",
+              "number": 14
+            },
+            "defaultValueStrategy": "omitted",
+            "kind": "instructionArgumentNode",
+            "name": "discriminator",
+            "type": {
+              "endian": "le",
+              "format": "u8",
+              "kind": "numberTypeNode"
+            }
+          },
+          {
+            "kind": "instructionArgumentNode",
+            "name": "typedMeteredPayload",
+            "type": {
+              "kind": "definedTypeLinkNode",
+              "name": "typedMeteredPayload"
+            }
+          }
+        ],
+        "discriminators": [
+          {
+            "kind": "fieldDiscriminatorNode",
+            "name": "discriminator",
+            "offset": 0
+          }
+        ],
+        "kind": "instructionNode",
+        "name": "settleMetered"
+      },
+      {
+        "accounts": [
+          {
+            "isSigner": true,
+            "isWritable": true,
+            "kind": "instructionAccountNode",
+            "name": "rentPayer"
+          },
+          {
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "channel"
+          },
+          {
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "signerKey"
+          },
+          {
+            "isSigner": false,
+            "isWritable": true,
+            "kind": "instructionAccountNode",
+            "name": "receipt"
+          },
+          {
+            "defaultValue": {
+              "kind": "publicKeyValueNode",
+              "publicKey": "11111111111111111111111111111111"
+            },
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "systemProgram"
+          }
+        ],
+        "arguments": [
+          {
+            "defaultValue": {
+              "kind": "numberValueNode",
+              "number": 17
+            },
+            "defaultValueStrategy": "omitted",
+            "kind": "instructionArgumentNode",
+            "name": "discriminator",
+            "type": {
+              "endian": "le",
+              "format": "u8",
+              "kind": "numberTypeNode"
+            }
+          },
+          {
+            "kind": "instructionArgumentNode",
+            "name": "signedCap",
+            "type": {
+              "kind": "definedTypeLinkNode",
+              "name": "signedCap"
+            }
+          }
+        ],
+        "discriminators": [
+          {
+            "kind": "fieldDiscriminatorNode",
+            "name": "discriminator",
+            "offset": 0
+          }
+        ],
+        "kind": "instructionNode",
+        "name": "storeMeteredCap"
+      },
+      {
+        "accounts": [
+          {
+            "isSigner": false,
+            "isWritable": false,
+            "kind": "instructionAccountNode",
+            "name": "channel"
+          },
+          {
+            "isSigner": false,
+            "isWritable": true,
+            "kind": "instructionAccountNode",
+            "name": "receipt"
+          },
+          {
+            "isSigner": false,
+            "isWritable": true,
+            "kind": "instructionAccountNode",
+            "name": "rentPayer"
+          }
+        ],
+        "arguments": [
+          {
+            "defaultValue": {
+              "kind": "numberValueNode",
+              "number": 18
+            },
+            "defaultValueStrategy": "omitted",
+            "kind": "instructionArgumentNode",
+            "name": "discriminator",
+            "type": {
+              "endian": "le",
+              "format": "u8",
+              "kind": "numberTypeNode"
+            }
+          }
+        ],
+        "discriminators": [
+          {
+            "kind": "fieldDiscriminatorNode",
+            "name": "discriminator",
+            "offset": 0
+          }
+        ],
+        "kind": "instructionNode",
+        "name": "closeMeteredCap"
       },
       {
         "accounts": [

@@ -6,10 +6,12 @@
 //! registered key:
 //!
 //! ```text
-//! typed_voucher = voucher (50) || scheme (1) || signature (scheme's length)
+//! typed_voucher = message || scheme (1) || signature (scheme's length)
 //! ```
 //!
-//! The voucher is the same 50-byte v1 voucher an Ed25519 signer would sign.
+//! The message is the same 50-byte ordinary voucher, 82-byte cap, or
+//! 50-byte claim used in the Ed25519 deployment. A metered pair carries
+//! two consecutive typed vouchers with different magic bytes.
 //! Domain separation comes from the signing context,
 //! [`VOUCHER_CONTEXT_PREFIX`] followed by this program's id: a transaction
 //! signature from the same key uses the signer address as context
@@ -21,7 +23,10 @@ use pinocchio::{AccountView, Address, error::ProgramError};
 use super::typed_signer::SignatureScheme;
 use super::voucher::validate_v1_voucher;
 use crate::errors::PaymentChannelsError;
-use crate::instructions::{VOUCHER_MAGIC, VoucherArgs};
+use crate::instructions::{
+    CAP_VOUCHER_MAGIC, CLAIM_VOUCHER_MAGIC, CapVoucherArgs, ClaimVoucherArgs, VOUCHER_MAGIC,
+    VoucherArgs,
+};
 use crate::state::channel::Channel;
 use crate::state::signer_key::SignerKey;
 use crate::state::{Transmutable, load};
@@ -61,8 +66,8 @@ pub struct TypedVoucherArgsWire {
 /// A typed voucher as carried in instruction data, length-checked against
 /// its scheme.
 #[derive(Debug, Clone, Copy)]
-pub struct TypedVoucherArgs<'a> {
-    pub voucher: &'a VoucherArgs,
+pub struct TypedVoucherArgs<'a, T = VoucherArgs> {
+    pub voucher: &'a T,
     pub message: &'a [u8],
     pub scheme: SignatureScheme,
     pub signature: &'a [u8],
@@ -70,28 +75,73 @@ pub struct TypedVoucherArgs<'a> {
 
 impl<'a> TypedVoucherArgs<'a> {
     pub fn load(data: &'a [u8]) -> Result<Self, ProgramError> {
-        if data.len() <= VoucherArgs::LEN {
+        Self::exact(data, VOUCHER_MAGIC)
+    }
+}
+
+impl<'a> TypedVoucherArgs<'a, CapVoucherArgs> {
+    pub(crate) fn cap(data: &'a [u8]) -> Result<(Self, &'a [u8]), ProgramError> {
+        Self::split(data, CAP_VOUCHER_MAGIC)
+    }
+}
+
+impl<'a> TypedVoucherArgs<'a, ClaimVoucherArgs> {
+    pub(crate) fn claim(data: &'a [u8]) -> Result<Self, ProgramError> {
+        Self::exact(data, CLAIM_VOUCHER_MAGIC)
+    }
+}
+
+impl<'a, T: Transmutable> TypedVoucherArgs<'a, T> {
+    fn exact(data: &'a [u8], magic: [u8; 2]) -> Result<Self, ProgramError> {
+        let (signed, rest) = Self::split(data, magic)?;
+        if !rest.is_empty() {
             return Err(PaymentChannelsError::TypedVoucherMalformed.into());
         }
-        let (message, rest) = data.split_at(VoucherArgs::LEN);
+        Ok(signed)
+    }
+
+    // Only the three byte-array voucher layouts above call this parser.
+    fn split(data: &'a [u8], magic: [u8; 2]) -> Result<(Self, &'a [u8]), ProgramError> {
+        let (message, rest) = data
+            .split_at_checked(T::LEN)
+            .ok_or(PaymentChannelsError::TypedVoucherMalformed)?;
         let (scheme, signature) = rest
             .split_first()
             .ok_or(PaymentChannelsError::TypedVoucherMalformed)?;
         let scheme = SignatureScheme::try_from(*scheme)?;
-        if signature.len() != scheme.signature_len() {
-            return Err(PaymentChannelsError::TypedVoucherMalformed.into());
-        }
-        if message[..2] != VOUCHER_MAGIC {
+        let (signature, tail) = signature
+            .split_at_checked(scheme.signature_len())
+            .ok_or(PaymentChannelsError::TypedVoucherMalformed)?;
+        if !message.starts_with(&magic) {
             return Err(PaymentChannelsError::VoucherBadMagic.into());
         }
-        // SAFETY: `VoucherArgs` is `repr(C)` over byte arrays; length pinned above.
-        let voucher = unsafe { load::<VoucherArgs>(message) }?;
-        Ok(Self {
-            voucher,
-            message,
-            scheme,
-            signature,
-        })
+        // SAFETY: the private callers use only alignment-one, all-bit-pattern layouts.
+        let voucher = unsafe { load::<T>(message) }?;
+        Ok((
+            Self {
+                voucher,
+                message,
+                scheme,
+                signature,
+            },
+            tail,
+        ))
+    }
+
+    pub(crate) fn verify(
+        &self,
+        program_id: &Address,
+        key: &SignerKey<'_>,
+    ) -> Result<(), ProgramError> {
+        if key.scheme() != self.scheme {
+            return Err(PaymentChannelsError::UnsupportedSignatureScheme.into());
+        }
+        self.scheme.verify(
+            key.stored_key(),
+            self.message,
+            &voucher_context(program_id),
+            self.signature,
+        )
     }
 }
 
@@ -109,9 +159,6 @@ pub fn verify_typed_voucher(
     if key.signer() != &channel.authorized_signer {
         return Err(PaymentChannelsError::SignerKeyInvalid.into());
     }
-    if key.scheme() != typed.scheme {
-        return Err(PaymentChannelsError::UnsupportedSignatureScheme.into());
-    }
 
     // Cheap state checks first; an ML-DSA-44 verification costs ~261k CU.
     let watermark = validate_v1_voucher(
@@ -121,12 +168,7 @@ pub fn verify_typed_voucher(
         typed.voucher,
         now_unix,
     )?;
-    typed.scheme.verify(
-        key.stored_key(),
-        typed.message,
-        &voucher_context(program_id),
-        typed.signature,
-    )?;
+    typed.verify(program_id, &key)?;
     Ok(watermark)
 }
 
