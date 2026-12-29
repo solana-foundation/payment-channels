@@ -51,7 +51,7 @@ thiserror                          = { version = "2", default-features = false }
 # crates.io has 0.1.0 only; 0.2.0 changed the prepared-key layout. Pinned to
 # the reviewed commit until 0.2.0 is published. Not audited: `pq` builds are
 # for edgenet only.
-solana-ml-dsa                      = { git = "https://github.com/blueshift-gg/solana-ml-dsa", rev = "ffbadd4c42d4f22def26374c0854a7f72a514dc1", optional = true }
+solana-ml-dsa                      = { version = "=0.2.0", git = "https://github.com/blueshift-gg/solana-ml-dsa", rev = "ffbadd4c42d4f22def26374c0854a7f72a514dc1", optional = true }
 
 [dev-dependencies]
 # Agave 4 understands the SBPFv3 ELF layout emitted by platform-tools v1.58.
