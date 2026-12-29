@@ -133,6 +133,21 @@ pub enum PaymentChannelsError {
     /// 241 - Missing Ed25519 precompile ix at current-2
     #[error("Missing Ed25519 precompile ix at current-2")]
     MissingSecondEd25519Verification = 0xF1,
+    /// 242 - Typed voucher signature does not verify
+    #[error("Typed voucher signature does not verify")]
+    VoucherSignatureInvalid = 0xF2,
+    /// 243 - Signer key account is not a registered key for this signer
+    #[error("Signer key account is not a registered key for this signer")]
+    SignerKeyInvalid = 0xF3,
+    /// 244 - Public key and bump do not derive the signer address
+    #[error("Public key and bump do not derive the signer address")]
+    SignerAddressMismatch = 0xF4,
+    /// 245 - Typed voucher instruction data is malformed
+    #[error("Typed voucher instruction data is malformed")]
+    TypedVoucherMalformed = 0xF5,
+    /// 246 - Signature scheme is not supported by this deployment
+    #[error("Signature scheme is not supported by this deployment")]
+    UnsupportedSignatureScheme = 0xF6,
     /// 260 - num_recipients outside [0, 32]
     #[error("num_recipients outside [0, 32]")]
     InvalidRecipientCount = 0x104,

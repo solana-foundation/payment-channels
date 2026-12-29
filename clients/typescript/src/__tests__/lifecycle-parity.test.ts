@@ -100,8 +100,18 @@ describe('V2 generated wire parity', () => {
     expect(program.publicKey).toBe('CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX');
     for (const group of ['accounts', 'instructions', 'definedTypes']) {
       for (const [name, hash] of Object.entries(baseline[group])) {
-        const node = program[group].find((node: { name: string }) => node.name === name);
+        let node = program[group].find((node: { name: string }) => node.name === name);
         expect(node, name).toBeDefined();
+        if (group === 'definedTypes' && name === 'accountDiscriminator') {
+          // Check the appended PQ tag separately, then hash the original V1 enum.
+          const { variants } = node.type;
+          expect(withoutDocs(variants.at(-1))).toStrictEqual({
+            discriminator: 3,
+            kind: 'enumEmptyVariantTypeNode',
+            name: 'signerKey',
+          });
+          node = { ...node, type: { ...node.type, variants: variants.slice(0, -1) } };
+        }
         expect(
           createHash('sha256')
             .update(JSON.stringify(withoutDocs(node)))
