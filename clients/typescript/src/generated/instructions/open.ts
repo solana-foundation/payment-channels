@@ -8,8 +8,10 @@
 
 import {
   combineCodec,
+  getProgramDerivedAddress,
   getStructDecoder,
   getStructEncoder,
+  getUtf8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
   SolanaError,
   transformEncoder,
@@ -33,7 +35,6 @@ import {
   type ResolvedInstructionAccount,
 } from "@solana/program-client-core";
 import { getU8Decoder, getU8Encoder } from "../../safe-codecs.js";
-import { findEventAuthorityPda } from "../pdas";
 import { PAYMENT_CHANNELS_PROGRAM_ADDRESS } from "../programs";
 import {
   getOpenArgsDecoder,
@@ -283,11 +284,14 @@ export async function getOpenInstructionAsync<
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
   }
   if (!accounts.eventAuthority.value) {
-    accounts.eventAuthority.value = await findEventAuthorityPda();
+    accounts.eventAuthority.value = await getProgramDerivedAddress({
+      programAddress,
+      seeds: [getUtf8Encoder().encode("event_authority")],
+    });
   }
   if (!accounts.selfProgram.value) {
-    accounts.selfProgram.value =
-      "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX" as Address<"CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX">;
+    accounts.selfProgram.value = programAddress;
+    accounts.selfProgram.isWritable = false;
   }
 
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -462,8 +466,8 @@ export function getOpenInstruction<
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
   }
   if (!accounts.selfProgram.value) {
-    accounts.selfProgram.value =
-      "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX" as Address<"CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX">;
+    accounts.selfProgram.value = programAddress;
+    accounts.selfProgram.isWritable = false;
   }
 
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
