@@ -11,20 +11,23 @@ export default {
         args: [IDL_PATH],
       },
     ],
-    js: {
-      from: '@codama/renderers-js',
-      args: [
-        './clients/typescript',
-        {
-          formatCode: true,
-          syncPackageJson: false,
-          // Redirect number-codec imports to our guarded encoders
-          // that reject unsafe-integer JS numbers at runtime. The companion
-          // narrow-codama-types.mjs script handles the compile-time half.
-          dependencyMap: { solanaCodecsNumbers: '../../safe-codecs.js' },
-        },
-      ],
-    },
+    js: [
+      './codama-visitors.mjs#resolveDefaultsFromProgramAddress',
+      {
+        from: '@codama/renderers-js',
+        args: [
+          './clients/typescript',
+          {
+            formatCode: true,
+            syncPackageJson: false,
+            // Redirect number-codec imports to our guarded encoders
+            // that reject unsafe-integer JS numbers at runtime. The companion
+            // narrow-codama-types.mjs script handles the compile-time half.
+            dependencyMap: { solanaCodecsNumbers: '../../safe-codecs.js' },
+          },
+        ],
+      },
+    ],
     rust: {
       from: '@codama/renderers-rust',
       args: ['./clients/rust', { formatCode: true, syncCargoToml: false }],

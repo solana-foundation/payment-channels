@@ -11,6 +11,7 @@ import {
   fixedSizeTypeNode,
   hiddenPrefixTypeNode,
   instructionRemainingAccountsNode,
+  programIdValueNode,
   publicKeyValueNode,
 } from '@codama/nodes';
 
@@ -54,6 +55,40 @@ export const addGeneratedClientAccountMetadata = {
 
     if (!sawDistribute) throw new Error('Codama IDL is missing distribute instruction');
     if (!sawSelfProgram) throw new Error('Codama IDL is missing selfProgram account');
+    return { ...root, program: { ...program, instructions } };
+  },
+};
+
+// The TypeScript instruction builders take a `programAddress`, so accounts
+// derived from the program must default to that program and not to the declared
+// id. Handles the two kinds of default the IDL uses: the program id itself
+// (`selfProgram`) becomes the called program, and linked PDAs
+// (`eventAuthority`) are derived inline, because the renderer calls a linked
+// PDA's finder without the address. Applied to the TypeScript output only: the
+// Rust client always targets the declared id, and its renderer drops a
+// `programIdValueNode` default.
+export const resolveDefaultsFromProgramAddress = {
+  visitRoot(root) {
+    const program = expectProgram(root);
+    const pdas = expectArray(program.pdas, 'program.pdas');
+    const instructions = expectArray(program.instructions, 'program.instructions').map((ix) => ({
+      ...ix,
+      accounts: expectArray(ix.accounts, `instruction ${ix.name}.accounts`).map((account) => {
+        const { defaultValue } = account;
+        if (
+          defaultValue?.kind === 'publicKeyValueNode' &&
+          defaultValue.publicKey === program.publicKey
+        ) {
+          return { ...account, defaultValue: programIdValueNode() };
+        }
+        if (defaultValue?.kind === 'pdaValueNode' && defaultValue.pda.kind === 'pdaLinkNode') {
+          const pda = pdas.find(({ name }) => name === defaultValue.pda.name);
+          if (!pda) throw new Error(`Codama IDL is missing PDA ${defaultValue.pda.name}`);
+          return { ...account, defaultValue: { ...defaultValue, pda } };
+        }
+        return account;
+      }),
+    }));
     return { ...root, program: { ...program, instructions } };
   },
 };
