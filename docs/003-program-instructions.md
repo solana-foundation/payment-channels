@@ -180,8 +180,8 @@ For a nonzero recipient/payee payout or payer refund, an unusable canonical ATA 
 | 2 | `rent_payer` | — | yes | Must equal `Channel.rent_payer`; receives the escrow-ATA rent and all channel-PDA lamports at close. Not a signer. |
 | 3 | `channel_token_account` | — | yes | Escrow ATA owned by `channel`. Source for all transfers; closed at `SEALED` close. |
 | 4 | `payer_token_account` | — | yes | `ATA(payer, mint, token_program)`. Used **only** by the SEALED refund branch. |
-| 5 | `payee_token_account` | — | yes | `ATA(payee, mint, token_program)`. Receives the cumulative floor delta for the implicit `10000 - sum(bps)` remainder share. The transfer is skipped when the delta is zero; the account is still validated. |
-| 6 | `treasury_token_account` | — | yes | `ATA(TREASURY_OWNER, mint, token_program)`. Receives final irreducible residual dust when `distribute` runs from `SEALED`. The operator must hold the corresponding private key for `TREASURY_OWNER`, otherwise accumulated residuals are unspendable. |
+| 5 | `payee_token_account` | — | yes | `ATA(payee, mint, token_program)`. Receives the cumulative floor delta for the implicit `10000 - sum(bps)` remainder share. When the delta is zero the transfer is skipped and only the account's address is checked. |
+| 6 | `treasury_token_account` | — | yes | `ATA(TREASURY_OWNER, mint, token_program)`. Receives final irreducible residual dust when `distribute` runs from `SEALED`. Validated on every call, so it must exist for the mint before the first `distribute`, even when nothing is owed to it (otherwise 2402); anyone can create it. The operator must hold the corresponding private key for `TREASURY_OWNER`, otherwise accumulated residuals are unspendable. |
 | 7 | `mint` | — | — | Token mint bound at `open`. |
 | 8 | `token_program` | — | — | SPL Token or Token-2022, must equal the program that owns the mint and ATAs. |
 | 9 | `event_authority` | — | — | Event authority PDA used for Anchor-compatible self-CPI events; signs the self-CPI that emits `PayoutRedirected` when a poisoned beneficiary share is redirected to treasury. |
@@ -246,21 +246,23 @@ Internal self-CPI target for Anchor-compatible events. Event instruction data is
 
 ### Account validation
 
+In `distribute`, a nonzero amount owed to a payee, recipient or payer ATA that is missing, frozen, reassigned or carries an unsupported extension goes to treasury instead of failing; a wrong address or a malformed extension trailer fails (see [`distribute`](#distribute-7)). When nothing is due, a payee or recipient ATA is checked by address only and the payer ATA is not checked.
+
 | Code | Variant | Meaning |
 |---|---|---|
-| 50 | `ChannelAccountMismatch` | Channel account does not match the PDA derived from the seeds. |
-| 51 | `InvalidChannelTokenAccount` | Escrow ATA is not `ATA(channel, mint, token_program)`. |
-| 52 | `InvalidChannelTokenExtensions` | Escrow ATA carries a Token-2022 extension outside the allow-list. |
+| 50 | `ChannelAccountMismatch` | Escrow ATA is not `ATA(channel, mint, token_program)`; `topUp`, `withdrawPayer` and `distribute` also return it when that ATA is frozen or owned by another authority. A wrong `channel` address at `open` is 2000. |
+| 51 | `InvalidChannelTokenAccount` | Escrow ATA does not exist, or is unreadable as a token account of `token_program` (`topUp`, `withdrawPayer`, `distribute`). |
+| 52 | `InvalidChannelTokenExtensions` | Escrow ATA carries a Token-2022 extension outside the allow-list, or a malformed extension trailer (`topUp`, `withdrawPayer`, `distribute`). |
 | 53 | `MintAccountMismatch` | Provided mint cannot be parsed for the supplied token program. |
 | 54 | `InvalidMintTokenProgram` | Token program is neither SPL Token nor Token-2022. |
 | 55 | `MalformedMintTokenAccountData` | Token-2022 mint account base/TLV layout is malformed. |
 | 56 | `MalformedMintTokenExtensions` | Token-2022 mint TLV trailer is malformed. |
-| 57 | `PayerAccountMismatch` | Payer ATA is not `ATA(payer, token_program, mint)`. |
-| 58 | `InvalidPayerTokenAccount` | Payer ATA fails state/owner/mint validation. |
-| 59 | `InvalidPayerTokenExtensions` | Payer ATA carries a Token-2022 extension outside the allow-list. |
-| 60 | `PayeeAccountMismatch` | Payee ATA is not `ATA(payee, token_program, mint)`. |
-| 61 | `InvalidPayeeTokenAccount` | Payee ATA fails state/owner/mint validation. |
-| 62 | `InvalidPayeeTokenExtensions` | Payee ATA carries a Token-2022 extension outside the allow-list. |
+| 57 | `PayerAccountMismatch` | Payer ATA is not `ATA(payer, mint, token_program)`; `open`, `topUp` and `withdrawPayer` also return it when that ATA is frozen or owned by another authority. |
+| 58 | `InvalidPayerTokenAccount` | Payer ATA does not exist, or is unreadable as a token account of `token_program` (`open`, `topUp`, `withdrawPayer`). |
+| 59 | `InvalidPayerTokenExtensions` | Payer ATA has a malformed Token-2022 extension trailer; `open`, `topUp` and `withdrawPayer` also return it for an extension outside the allow-list. |
+| 60 | `PayeeAccountMismatch` | Payee ATA is not `ATA(payee, mint, token_program)`. |
+| 61 | `InvalidPayeeTokenAccount` | Currently never returned: `distribute` sends the share of a payee ATA it cannot pay to treasury. |
+| 62 | `InvalidPayeeTokenExtensions` | Payee ATA has a malformed Token-2022 extension trailer. |
 
 ### General object validation
 
@@ -328,12 +330,12 @@ Internal self-CPI target for Anchor-compatible events. Event instruction data is
 | Code | Variant | Meaning |
 |---|---|---|
 | 2400 | `ChannelNotDistributable` | Channel status is neither `OPEN` nor `SEALED`. |
-| 2401 | `TreasuryAccountMismatch` | Treasury ATA is not `ATA(TREASURY_OWNER, mint, token_program)`. |
-| 2402 | `InvalidTreasuryTokenAccount` | Treasury ATA fails state/owner/mint validation. |
-| 2403 | `InvalidTreasuryTokenExtensions` | Treasury ATA carries a Token-2022 extension outside the allow-list. |
-| 2404 | `RecipientAccountMismatch` | A recipient ATA is not `ATA(recipient, token_program, mint)`. |
-| 2405 | `InvalidRecipientTokenAccount` | A recipient ATA fails state/owner/mint validation. |
-| 2406 | `InvalidRecipientTokenExtensions` | A recipient ATA carries a Token-2022 extension outside the allow-list. |
+| 2401 | `TreasuryAccountMismatch` | Treasury ATA is not `ATA(TREASURY_OWNER, mint, token_program)`, or that ATA is frozen or owned by another authority. |
+| 2402 | `InvalidTreasuryTokenAccount` | Treasury ATA does not exist, or is unreadable as a token account of `token_program`. |
+| 2403 | `InvalidTreasuryTokenExtensions` | Treasury ATA carries a Token-2022 extension outside the allow-list, or a malformed extension trailer. |
+| 2404 | `RecipientAccountMismatch` | A recipient ATA is not `ATA(recipient, mint, token_program)`. |
+| 2405 | `InvalidRecipientTokenAccount` | Currently never returned: `distribute` sends the share of a recipient ATA it cannot pay to treasury. |
+| 2406 | `InvalidRecipientTokenExtensions` | A recipient ATA has a malformed Token-2022 extension trailer. |
 | 2407 | `InvalidDistributionHash` | SHA-256 of the revealed preimage does not equal `Channel.distribution_hash`. |
 | 2408 | `NothingToDistribute` | `settled == payout_watermark` while channel is `OPEN` (no newly settled watermark to account). |
 | 2409 | `RecipientAccountCountMismatch` | Number of recipient ATAs in the account tail does not equal the preimage entry count. |
